@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PHILCO PR TRACKING SYSTEM</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root { --p-blue: #002060; --p-wait: #dc3545; --p-prog: #0052cc; --p-close: #198754; }
+        body { background-color: #f4f7f9; font-family: 'Segoe UI', sans-serif; font-size: 11.5px; }
+        .header-bar { background: white; padding: 12px 20px; border-bottom: 3px solid var(--p-blue); display: flex; justify-content: space-between; align-items: center; }
+        .stat-banner { background: white; padding: 10px; border-radius: 8px; display: flex; justify-content: center; gap: 40px; font-weight: 800; border: 1px solid #dee2e6; margin: 10px 0; }
+        .stat-item { display: flex; align-items: center; font-size: 13px; }
+        .stat-item i { margin-right: 8px; font-size: 16px; }
+
+        .filter-box { background: white; padding: 8px 15px; border-radius: 8px; border: 1px solid #eee; margin-bottom: 8px; }
+        .st-btn { cursor: pointer; padding: 3px 12px; border-radius: 20px; border: 2px solid #ccc; background: #fff; color: #888; font-weight: bold; transition: 0.2s; font-size: 10.5px; }
+        .st-btn.active[data-val="Waiting PO"] { background: var(--p-wait); color: white; border-color: var(--p-wait); }
+        .st-btn.active[data-val="In Progress"] { background: var(--p-prog); color: white; border-color: var(--p-prog); }
+        .st-btn.active[data-val="Closed"] { background: var(--p-close); color: white; border-color: var(--p-close); }
+        
+        table.dataTable { border-collapse: collapse !important; table-layout: fixed; }
+        table.dataTable thead th, table.dataTable tbody td { 
+            text-align: center !important; 
+            vertical-align: middle !important; 
+            overflow: hidden; 
+            text-overflow: ellipsis; 
+            white-space: nowrap; 
+        }
+        table.dataTable thead th { background: #f8f9fa !important; color: var(--p-blue) !important; border: 1px solid #dee2e6 !important; font-size: 11px; padding: 6px 2px !important; cursor: col-resize; }
+        
+        .col-add-btn { border: none !important; background: transparent !important; width: 30px !important; }
+        .btn-plus-circle { 
+            width: 18px; height: 18px; border-radius: 50%; padding: 0; 
+            display: flex; align-items: center; justify-content: center; 
+            font-size: 10px; margin: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+
+        .inline-input { width: 100%; border: 1px solid #ddd; border-radius: 4px; padding: 2px; font-size: 10.5px; text-align: center; transition: 0.3s; }
+        .inline-input:placeholder-shown { background-color: #f2f2f2; }
+        
+        .status-badge { padding: 4px 8px; border-radius: 12px; color: white; font-weight: bold; font-size: 10px; display: inline-block; min-width: 80px; }
+        .bg-waiting { background-color: var(--p-wait) !important; }
+        .bg-progress { background-color: var(--p-prog) !important; }
+        .bg-closed { background-color: var(--p-close) !important; }
+        
+        .btn-action-sm { padding: 2px 6px; font-size: 10px; border-radius: 4px; }
+        .dataTables_filter { display: none; }
+        .item-row-entry { border-bottom: 1px dashed #ddd; padding: 10px 0; }
+        .text-other { color: #854d0e; font-weight: bold; }
+        
+        /* สไตล์ส่วนเอกสารแนบ */
+        .attach-zone { background: #fff; padding: 10px; border-radius: 6px; border: 1px dashed #bbb; margin-bottom: 8px; }
+        .file-list-container { max-height: 120px; overflow-y: auto; margin-top: 5px; }
+        .file-link-box { display: flex; justify-content: space-between; align-items: center; background: #e9ecef; padding: 4px 8px; border-radius: 4px; margin-top: 3px; font-size: 10.5px; }
+    </style>
+</head>
+<body>
+
+<div class="header-bar shadow-sm">
+    <div style="color:var(--p-blue); font-weight:900; font-size:18px;"><i class="fas fa-warehouse me-2"></i>PHILCO PR TRACKING SYSTEM</div>
+    <button class="btn btn-primary btn-sm fw-bold px-4" onclick="openModal()">+ NEW PR</button>
+</div>
+
+<div class="container-fluid">
+    <div class="stat-banner shadow-sm">
+        <div class="stat-item" style="color:var(--p-blue)"><i class="fas fa-file-invoice"></i> TOTAL: <span id="statT">0</span></div>
+        <div class="stat-item" style="color:#dc3545"><i class="fas fa-clock"></i> PENDING: <span id="statW">0</span></div>
+        <div class="stat-item" style="color:#0052cc"><i class="fas fa-sync-alt"></i> PROGRESS: <span id="statP">0</span></div>
+        <div class="stat-item" style="color:#198754"><i class="fas fa-check-double"></i> CLOSED: <span id="statC">0</span></div>
+    </div>
+
+    <div class="filter-box shadow-sm">
+        <div class="row g-2 align-items-center">
+            <div class="col-auto d-flex gap-2">
+                <div class="st-btn active" data-val="Waiting PO" onclick="toggleF(this)">Wait</div>
+                <div class="st-btn active" data-val="In Progress" onclick="toggleF(this)">Prog</div>
+                <div class="st-btn active" data-val="Closed" onclick="toggleF(this)">Close</div>
+            </div>
+            <div class="col-auto d-flex align-items-center gap-2 border-start ps-3">
+                <strong>MONTH:</strong>
+                <select id="fMonFrom" class="form-select form-select-sm" style="width:75px;" onchange="renderDashboard()"></select>
+                <span>-</span>
+                <select id="fMonTo" class="form-select form-select-sm" style="width:75px;" onchange="renderDashboard()"></select>
+            </div>
+            <div class="col-auto d-flex align-items-center gap-2 border-start ps-3">
+                <strong>YEAR:</strong>
+                <select id="fYearFrom" class="form-select form-select-sm" style="width:85px;" onchange="renderDashboard()"></select>
+                <span>-</span>
+                <select id="fYearTo" class="form-select form-select-sm" style="width:85px;" onchange="renderDashboard()"></select>
+            </div>
+            <div class="col ms-auto d-flex justify-content-end">
+                <div class="position-relative" style="width: 250px;">
+                    <i class="fas fa-search position-absolute" style="left: 10px; top: 8px; color: #aaa;"></i>
+                    <input type="text" id="customSearch" class="form-control form-control-sm ps-5" placeholder="Search everything...">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white p-1 rounded shadow-sm border">
+        <table id="dashTable" class="table table-bordered table-sm w-100 mb-0">
+            <thead>
+                <tr>
+                    <th rowspan="2" class="col-add-btn"></th>
+                    <th rowspan="2" width="40">No.</th>
+                    <th rowspan="2" width="130">Type</th>
+                    <th rowspan="2" width="90">PR Date</th>
+                    <th rowspan="2" width="100">PR No.</th>
+                    <th rowspan="2" width="100">Item Code</th>
+                    <th rowspan="2" width="150">Item Name</th>
+                    <th rowspan="2" width="150">Description</th>
+                    <th rowspan="2" width="60">Qty</th>
+                    <th rowspan="2" width="60">Unit</th>
+                    <th colspan="2" width="220">PO Status</th>
+                    <th rowspan="2" width="110">Est. Delivery</th>
+                    <th rowspan="2" width="100">Status</th>
+                    <th rowspan="2" width="150">Remark</th>
+                    <th rowspan="2" width="110">Action</th>
+                </tr>
+                <tr>
+                    <th>PO No.</th>
+                    <th>PO Date</th>
+                </tr>
+            </thead>
+            <tbody id="dashBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="prModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white py-2" id="modalHeaderBg">
+                <h6 class="modal-title fw-bold" id="modalTitle">Create New PR</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body bg-light">
+                <input type="hidden" id="editRowIdx" value="-1">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="small fw-bold">PR Type</label>
+                        <select id="inType" class="form-select form-select-sm" onchange="checkOtherType()">
+                            <option value="Purchase Requisition">Purchase Requisition</option>
+                            <option value="Job Request Form (Internal)">Job Request Form (Internal)</option>
+                            <option value="Other">Other (Specify)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4" id="otherTypeDiv" style="display:none;">
+                        <label class="small fw-bold text-primary">Specify PR Type</label>
+                        <input type="text" id="inOtherType" class="form-control form-control-sm" placeholder="Please specify...">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="small fw-bold">PR No.</label>
+                        <input type="text" id="inPRNo" class="form-control form-control-sm">
+                    </div>
+                </div>
+                
+                <div class="bg-white p-3 rounded border mb-3">
+                    <div class="d-flex justify-content-between mb-3 border-bottom pb-2">
+                        <span class="fw-bold text-primary">ITEM LIST</span>
+                        <button class="btn btn-success btn-sm" id="btnAddItem" onclick="addItemRow()">+ ADD ITEM</button>
+                    </div>
+                    <div id="rowContainer"></div>
+                </div>
+
+                <div class="row g-2" id="modalAttachZone" style="display: none;">
+                    <div class="col-md-4">
+                        <div class="attach-zone bg-white border rounded p-2">
+                            <span class="fw-bold text-primary"><i class="fas fa-file-alt"></i> PR Docs (All Items)</span>
+                            <input type="file" id="modalFilePR" class="form-control form-control-sm mt-1" multiple onchange="uploadMultipleFiles('modalFilePR', 'attachPR')">
+                            <div id="modalViewPRFile" class="file-list-container"></div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="attach-zone bg-white border rounded p-2">
+                            <span class="fw-bold text-info"><i class="fas fa-file-invoice-dollar"></i> PO Docs (This Item)</span>
+                            <input type="file" id="modalFilePO" class="form-control form-control-sm mt-1" multiple onchange="uploadMultipleFiles('modalFilePO', 'attachPO')">
+                            <div id="modalViewPOFile" class="file-list-container"></div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="attach-zone bg-white border rounded p-2">
+                            <span class="fw-bold text-success"><i class="fas fa-check-square"></i> Completion Docs (This Item)</span>
+                            <input type="file" id="modalFileComp" class="form-control form-control-sm mt-1" multiple onchange="uploadMultipleFiles('modalFileComp', 'attachComp')">
+                            <div id="modalViewCompFile" class="file-list-container"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-1 border-0 bg-light">
+                <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn btn-primary btn-sm px-5 fw-bold" id="btnModalSave" onclick="savePR()">SAVE CHANGES</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="attachModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-md modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white py-2">
+                <h6 class="modal-title fw-bold" id="attachModalTitle"><i class="fas fa-paperclip me-2"></i>Document Attachments</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body bg-light">
+                <input type="hidden" id="attachTargetIdx" value="-1">
+                
+                <div class="attach-zone">
+                    <span class="fw-bold text-primary"><i class="fas fa-file-alt me-1"></i> 1. PR Documents (Linked to whole PR)</span>
+                    <input type="file" id="filePR" class="form-control form-control-sm mt-1" multiple onchange="uploadMultipleFiles('filePR', 'attachPR')">
+                    <div id="viewPRFile" class="file-list-container"></div>
+                </div>
+
+                <div class="attach-zone">
+                    <span class="fw-bold text-info"><i class="fas fa-file-invoice-dollar me-1"></i> 2. PO Documents (Specific Item)</span>
+                    <input type="file" id="filePO" class="form-control form-control-sm mt-1" multiple onchange="uploadMultipleFiles('filePO', 'attachPO')">
+                    <div id="viewPOFile" class="file-list-container"></div>
+                </div>
+
+                <div class="attach-zone">
+                    <span class="fw-bold text-success"><i class="fas fa-check-square me-1"></i> 3. Completion Documents</span>
+                    <input type="file" id="fileComp" class="form-control form-control-sm mt-1" multiple onchange="uploadMultipleFiles('fileComp', 'attachComp')">
+                    <div id="viewCompFile" class="file-list-container"></div>
+                </div>
+            </div>
+            <div class="modal-footer py-1 bg-light border-0">
+                <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/colresizable/1.6.0/colResizable-1.6.min.js"></script>
+
+<script>
+    const KEY = 'PHILCO_PR_SYSTEM_V7';
+    let dataList = JSON.parse(localStorage.getItem(KEY)) || [];
+    let modalObj, attachModalObj;
+
+    $(document).ready(function() {
+        modalObj = new bootstrap.Modal(document.getElementById('prModal'));
+        attachModalObj = new bootstrap.Modal(document.getElementById('attachModal'));
+        initFilters();
+        renderDashboard();
+
+        $(document).on('click', '.btn-del-row', function() {
+            if ($('.item-row-entry').length > 1) $(this).closest('.item-row-entry').remove();
+        });
+        
+        $('#customSearch').on('keyup', function() {
+            $('#dashTable').DataTable().search(this.value).draw();
+        });
+    });
+
+    function checkOtherType() {
+        if ($('#inType').val() === 'Other') { $('#otherTypeDiv').show(); } 
+        else { $('#otherTypeDiv').hide(); $('#inOtherType').val(''); }
+    }
+
+    function addItemRow(d = {}) {
+        const html = `
+            <div class="row g-2 item-row-entry align-items-end mb-2">
+                <div class="col-md-2"><label class="small">Code</label><input type="text" class="form-control form-control-sm i-code" value="${d.code||''}"></div>
+                <div class="col-md-3"><label class="small">Name</label><input type="text" class="form-control form-control-sm i-name" value="${d.name||''}"></div>
+                <div class="col-md-3"><label class="small">Desc</label><input type="text" class="form-control form-control-sm i-desc" value="${d.desc||''}"></div>
+                <div class="col-md-2"><label class="small">Qty</label><input type="number" class="form-control form-control-sm i-qty" value="${d.qty||''}"></div>
+                <div class="col-md-1"><label class="small">Unit</label><input type="text" class="form-control form-control-sm i-unit" value="${d.unit||'EA'}"></div>
+                <div class="col-md-1 text-end edit-hide"><button class="btn btn-sm btn-outline-danger btn-del-row"><i class="fas fa-trash"></i></button></div>
+            </div>`;
+        $('#rowContainer').append(html);
+    }
+
+    function openModal() {
+        // Reset Modal Header Style
+        $('#modalHeaderBg').removeClass('bg-success bg-secondary').addClass('bg-primary');
+        $('#modalTitle').text("Create New PR");
+        $('#editRowIdx').val("-1");
+        
+        // Unlock inputs
+        $('#prModal input, #prModal select').prop('disabled', false).prop('readonly', false);
+        $('#btnAddItem, #btnModalSave').show();
+        
+        $('#otherTypeDiv, #modalAttachZone').hide();
+        $('#rowContainer').empty();
+        addItemRow();
+        modalObj.show();
+    }
+
+    function addNewItemToPR(prNo, type, date) {
+        $('#modalHeaderBg').removeClass('bg-success bg-secondary').addClass('bg-primary');
+        $('#modalTitle').text("Add Item to PR: " + prNo);
+        $('#editRowIdx').val("-1");
+        
+        // Unlock inputs
+        $('#prModal input, #prModal select').prop('disabled', false).prop('readonly', false);
+        $('#btnAddItem, #btnModalSave').show();
+        
+        $('#inType').val(type).prop('disabled', true);
+        $('#inPRNo').val(prNo).prop('readonly', true);
+        const stdTypes = ["Purchase Requisition", "Job Request Form (Internal)"];
+        if (!stdTypes.includes(type)) {
+            $('#inType').val('Other');
+            $('#inOtherType').val(type);
+            $('#otherTypeDiv').show();
+        } else {
+            $('#otherTypeDiv').hide();
+        }
+        $('#modalAttachZone').hide();
+        $('#rowContainer').empty();
+        addItemRow();
+        modalObj.show();
+    }
+
+    function editPR(idx) {
+        const item = dataList[idx];
+        const isClosed = (item.status === 'Closed');
+        $('#editRowIdx').val(idx);
+        $('#attachTargetIdx').val(idx);
+
+        // ปรับเปลี่ยนธีมและปุ่มตามสถานะ Closed
+        if (isClosed) {
+            $('#modalHeaderBg').removeClass('bg-primary bg-secondary').addClass('bg-success');
+            $('#modalTitle').html(`<i class="fas fa-eye me-1"></i> View PR Details (Closed Job)`);
+            $('#btnAddItem, #btnModalSave').hide(); // ซ่อนปุ่มแก้ไข
+        } else {
+            $('#modalHeaderBg').removeClass('bg-success bg-secondary').addClass('bg-primary');
+            $('#modalTitle').html(`<i class="fas fa-edit"></i> Edit Item Details`);
+            $('#btnAddItem').hide();
+            $('#btnModalSave').show();
+        }
+
+        const stdTypes = ["Purchase Requisition", "Job Request Form (Internal)"];
+        if (stdTypes.includes(item.type)) { 
+            $('#inType').val(item.type); 
+            $('#otherTypeDiv').hide(); 
+        } else { 
+            $('#inType').val('Other'); 
+            $('#inOtherType').val(item.type); 
+            $('#otherTypeDiv').show(); 
+        }
+        
+        $('#inPRNo').val(item.prNo);
+        $('#rowContainer').empty();
+        addItemRow(item);
+
+        // จัดการเปิด/ปิด สิทธิ์การกรอกข้อมูลในกล่องข้อความ
+        $('#prModal input, #prModal select').prop('disabled', isClosed);
+        if(!isClosed) $('#inPRNo').prop('readonly', true); // โหมด Edit ปกติ ห้ามแก้เลข PR
+
+        // แสดงโซนไฟล์แนบ
+        $('#modalAttachZone').show();
+        refreshAttachView();
+        
+        modalObj.show();
+    }
+
+    function savePR() {
+        const prNo = $('#inPRNo').val().trim();
+        if(!prNo) return alert("Please enter PR No.");
+        let finalType = $('#inType').val() === 'Other' ? $('#inOtherType').val().trim() : $('#inType').val();
+        if (!finalType) return alert("Please specify the PR Type.");
+
+        const editIdx = parseInt($('#editRowIdx').val());
+        if (editIdx > -1) {
+            const row = $('.item-row-entry').first();
+            Object.assign(dataList[editIdx], {
+                type: finalType, code: row.find('.i-code').val(), name: row.find('.i-name').val(),
+                desc: row.find('.i-desc').val(), qty: row.find('.i-qty').val(), unit: row.find('.i-unit').val()
+            });
+        } else {
+            $('.item-row-entry').each(function() {
+                const name = $(this).find('.i-name').val().trim();
+                if(name) {
+                    dataList.push({
+                        type: finalType, prNo: prNo, prDate: new Date().toLocaleDateString('en-GB'),
+                        code: $(this).find('.i-code').val(), name: name, desc: $(this).find('.i-desc').val(),
+                        qty: $(this).find('.i-qty').val(), unit: $(this).find('.i-unit').val(),
+                        status: 'Waiting PO', poNo: '', poDate: '', estDate: '', remark: '',
+                        attachPR: [], attachPO: [], attachComp: []
+                    });
+                }
+            });
+        }
+        localStorage.setItem(KEY, JSON.stringify(dataList));
+        modalObj.hide();
+        renderDashboard();
+    }
+
+    function openAttachModal(idx) {
+        const item = dataList[idx];
+        const isClosed = (item.status === 'Closed');
+        
+        $('#attachTargetIdx').val(idx);
+        $('#filePR, #filePO, #fileComp').val('').prop('disabled', isClosed); // ล็อกปุ่มเลือกไฟล์ถ้า Closed
+        
+        if (isClosed) {
+            $('#attachModalTitle').html(`<i class="fas fa-eye me-2"></i>View Documents (Read-Only)`);
+        } else {
+            $('#attachModalTitle').html(`<i class="fas fa-paperclip me-2"></i>Document Attachments`);
+        }
+        
+        refreshAttachView();
+        attachModalObj.show();
+    }
+
+    function generateFileHTML(filesArray, fieldName, prNoGroup = null, canDelete = true) {
+        if(!filesArray || filesArray.length === 0) return '<div class="small text-muted">- No File -</div>';
+        return filesArray.map((file, fileIdx) => `
+            <div class="file-link-box">
+                <a href="${file.data}" target="_blank" class="text-truncate me-2 fw-bold" style="max-width:80%;"><i class="fas fa-file"></i> ${file.name}</a>
+                ${canDelete ? `<button class="btn btn-sm btn-link text-danger p-0" onclick="removeSingleFile('${fieldName}', ${fileIdx}, '${prNoGroup||''}')"><i class="fas fa-times-circle"></i></button>` : ''}
+            </div>
+        `).join('');
+    }
+
+    function refreshAttachView() {
+        const idx = parseInt($('#attachTargetIdx').val());
+        if(idx === -1) return;
+        const currentItem = dataList[idx];
+        const canDelete = (currentItem.status !== 'Closed'); // ถ้า Closed ห้ามกดลบไฟล์
+
+        const prSharedFile = dataList.find(i => i.prNo === currentItem.prNo && i.attachPR && i.attachPR.length > 0);
+        const prFiles = prSharedFile ? prSharedFile.attachPR : [];
+
+        const htmlPR = generateFileHTML(prFiles, 'attachPR', currentItem.prNo, canDelete);
+        const htmlPO = generateFileHTML(currentItem.attachPO, 'attachPO', null, canDelete);
+        const htmlComp = generateFileHTML(currentItem.attachComp, 'attachComp', null, canDelete);
+
+        $('#viewPRFile, #modalViewPRFile').html(htmlPR);
+        $('#viewPOFile, #modalViewPOFile').html(htmlPO);
+        $('#viewCompFile, #modalViewCompFile').html(htmlComp);
+    }
+
+    function uploadMultipleFiles(inputElementId, fieldName) {
+        const idx = parseInt($('#attachTargetIdx').val());
+        if(idx === -1 || dataList[idx].status === 'Closed') return; // คุ้มกันความปลอดภัยห้ามอัปโหลดทับ
+        
+        const fileInput = document.getElementById(inputElementId);
+        if(!fileInput.files.length) return;
+
+        let filesLoaded = 0;
+        const files = fileInput.files;
+
+        if(!dataList[idx].attachPR) dataList[idx].attachPR = [];
+        if(!dataList[idx].attachPO) dataList[idx].attachPO = [];
+        if(!dataList[idx].attachComp) dataList[idx].attachComp = [];
+
+        for(let i=0; i<files.length; i++) {
+            const file = files[i];
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const fileObj = { name: file.name, data: e.target.result };
+                if(fieldName === 'attachPR') {
+                    dataList[idx].attachPR.push(fileObj);
+                } else {
+                    dataList[idx][fieldName].push(fileObj);
+                }
+                filesLoaded++;
+                if(filesLoaded === files.length) {
+                    localStorage.setItem(KEY, JSON.stringify(dataList));
+                    refreshAttachView();
+                    fileInput.value = '';
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function removeSingleFile(fieldName, fileIdx, prNoGroup) {
+        const idx = parseInt($('#attachTargetIdx').val());
+        if(dataList[idx].status === 'Closed') return; // ป้องกันการลบข้อมูล
+        if(!confirm("Delete this document?")) return;
+
+        if(fieldName === 'attachPR' && prNoGroup !== '') {
+            const targetItem = dataList.find(i => i.prNo === prNoGroup && i.attachPR && i.attachPR[fileIdx]);
+            if(targetItem) targetItem.attachPR.splice(fileIdx, 1);
+        } else {
+            dataList[idx][fieldName].splice(fileIdx, 1);
+        }
+
+        localStorage.setItem(KEY, JSON.stringify(dataList));
+        refreshAttachView();
+    }
+
+    function renderDashboard() {
+        dataList.sort((a, b) => {
+            if (a.prNo < b.prNo) return -1;
+            if (a.prNo > b.prNo) return 1;
+            return 0;
+        });
+
+        const filterS = $('.st-btn.active').map(function() { return $(this).data('val'); }).get();
+        const mF = parseInt($('#fMonFrom').val()), mT = parseInt($('#fMonTo').val());
+        const yF = parseInt($('#fYearFrom').val()), yT = parseInt($('#fYearTo').val());
+
+        const filtered = dataList.filter(item => {
+            const pts = item.prDate.split('/');
+            const mm = parseInt(pts[1]), yy = parseInt(pts[2]);
+            return filterS.includes(item.status) && (mm >= Math.min(mF, mT) && mm <= Math.max(mF, mT)) && (yy >= Math.min(yF, yT) && yy <= Math.max(yF, yT));
+        });
+
+        $('#statT').text(dataList.length);
+        $('#statW').text(dataList.filter(d => d.status === 'Waiting PO').length);
+        $('#statP').text(dataList.filter(d => d.status === 'In Progress').length);
+        $('#statC').text(dataList.filter(d => d.status === 'Closed').length);
+
+        let html = '';
+        let lastPRNo = ""; 
+        let prDisplayCount = 0; 
+
+        filtered.forEach((item) => {
+            const idx = dataList.indexOf(item);
+            const isC = item.status === 'Closed';
+            const stdTypes = ["Purchase Requisition", "Job Request Form (Internal)"];
+            
+            const isFirstRow = (item.prNo !== lastPRNo);
+            if (isFirstRow) {
+                prDisplayCount++;
+                lastPRNo = item.prNo;
+            }
+
+            const rowStyle = isFirstRow ? 'border-top: 2px solid #dee2e6;' : 'border-top: 1px solid #eee;';
+            const statusClass = isC ? 'bg-closed' : (item.status === 'In Progress' ? 'bg-progress' : 'bg-waiting');
+
+            html += `<tr style="${rowStyle}">
+                <td class="col-add-btn">
+                    ${isFirstRow ? `<button class="btn btn-success btn-plus-circle" onclick="addNewItemToPR('${item.prNo}', '${item.type}', '${item.prDate}')"><i class="fas fa-plus"></i></button>` : ''}
+                </td>
+                <td>${isFirstRow ? prDisplayCount : ''}</td>
+                <td class="${stdTypes.includes(item.type)?'':'text-other'}"><small>${isFirstRow ? item.type : ''}</small></td>
+                <td>${isFirstRow ? item.prDate : ''}</td>
+                <td><strong>${isFirstRow ? item.prNo : ''}</strong></td>
+                <td>${item.code}</td>
+                <td>${item.name}</td>
+                <td>${item.desc}</td>
+                <td>${item.qty}</td>
+                <td>${item.unit}</td>
+                <td><input type="text" class="inline-input" value="${item.poNo||''}" onblur="updateField(${idx}, 'poNo', this.value)" ${isC?'disabled':''}></td>
+                <td><input type="date" class="inline-input" value="${item.poDate||''}" onchange="updateField(${idx}, 'poDate', this.value)" ${isC?'disabled':''}></td>
+                <td><input type="date" class="inline-input" value="${item.estDate||''}" onchange="updateField(${idx}, 'estDate', this.value)" ${isC?'disabled':''}></td>
+                <td><span class="status-badge ${statusClass}">${item.status === 'Waiting PO' ? 'Pending PO' : item.status}</span></td>
+                <td><input type="text" class="inline-input" value="${item.remark||''}" onblur="updateField(${idx}, 'remark', this.value)"></td>
+                <td>
+                    <div class="d-flex justify-content-center gap-1">
+                        <button class="btn btn-action-sm ${isC ? 'btn-outline-success' : 'btn-outline-primary'}" title="${isC ? 'View Details' : 'Edit Details'}" onclick="editPR(${idx})">
+                            <i class="fas ${isC ? 'fa-eye' : 'fa-edit'}"></i>
+                        </button>
+                        <button class="btn btn-action-sm btn-outline-secondary" title="Attachments" onclick="openAttachModal(${idx})"><i class="fas fa-paperclip"></i></button>
+                        ${!isC ? `<button class="btn btn-action-sm btn-success" title="Close Job" onclick="closeJob(${idx})"><i class="fas fa-check"></i></button>` : ''}
+                        <button class="btn btn-action-sm btn-outline-danger" title="Delete Item" onclick="delItem(${idx})"><i class="fas fa-trash"></i></button>
+                    </div>
+                </td>
+            </tr>`;
+        });
+
+        if ($.fn.DataTable.isDataTable('#dashTable')) $('#dashTable').DataTable().destroy();
+        $('#dashBody').html(html);
+        const table = $('#dashTable').DataTable({ paging: false, info: false, searching: true, autoWidth: false, ordering: false });
+        $("#dashTable").colResizable({ liveDrag: true, gripInnerHtml: "<div class='grip'></div>", draggingClass: "dragging", resizeMode: 'fit' });
+    }
+
+    function updateField(idx, f, v) {
+        if(dataList[idx].status === 'Closed') return; // นิรภัยป้องกันการสั่นสะเทือนของข้อมูลที่ปิดไปแล้ว
+        dataList[idx][f] = v;
+        if(dataList[idx].status !== 'Closed' && f === 'poNo') dataList[idx].status = v.trim() ? "In Progress" : "Waiting PO";
+        localStorage.setItem(KEY, JSON.stringify(dataList));
+        if(f === 'poNo') renderDashboard();
+    }
+
+    function closeJob(idx) { if(confirm("Close Job?")) { dataList[idx].status = "Closed"; localStorage.setItem(KEY, JSON.stringify(dataList)); renderDashboard(); } }
+    function delItem(idx) { if(confirm("Delete item?")) { dataList.splice(idx, 1); localStorage.setItem(KEY, JSON.stringify(dataList)); renderDashboard(); } }
+
+    function initFilters() {
+        const ms = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+        $('#fMonFrom, #fMonTo').empty();
+        ms.forEach((m, i) => { $('#fMonFrom, #fMonTo').append(`<option value="${i+1}">${m}</option>`); });
+        $('#fMonFrom').val(1); $('#fMonTo').val(12);
+        const cy = new Date().getFullYear();
+        for(let y=cy-1; y<=cy+1; y++) { $('#fYearFrom, #fYearTo').append(`<option value="${y}">${y}</option>`); }
+        $('#fYearFrom, #fYearTo').val(cy);
+    }
+    function toggleF(el) { $(el).toggleClass('active'); renderDashboard(); }
+</script>
+</body>
+</html>
